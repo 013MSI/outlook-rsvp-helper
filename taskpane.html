@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSVP Helper</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root { --blue:#0f6cbd; --text:#242424; --muted:#616161; --line:#e0e0e0; --warn-bg:#fff4ce; --warn:#8a5a00; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); margin: 0; padding: 14px; font-size: 14px; }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .box { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; }
+  label.opt { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+  label.opt .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  label.all { border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 3px; font-weight: 600; }
+  input[type=text], textarea { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid #c7c7c7; border-radius: 4px; }
+  textarea { min-height: 90px; resize: vertical; }
+  .field { margin-bottom: 10px; }
+  .field span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  button { font: inherit; padding: 7px 12px; border-radius: 4px; border: 1px solid var(--blue); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; }
+  button.secondary { background: #fff; color: var(--blue); }
+  button:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .msg { font-size: 12px; min-height: 16px; color: var(--muted); margin-bottom: 8px; }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 8px 10px; font-size: 12px; margin-bottom: 12px; display: none; }
+  details { font-size: 12px; }
+  details ul { padding-left: 18px; margin: 6px 0; }
+  details li { margin: 2px 0; }
+  .tag { color: var(--muted); }
+</style>
+</head>
+<body>
+  <h1>Email by RSVP</h1>
+  <div class="sub" id="meetingTitle">Loading meeting…</div>
+
+  <div class="warn" id="warn"></div>
+
+  <div class="box" id="groups">
+    <label class="opt all"><input type="checkbox" id="all"> Select all <span class="count" id="c-all">0</span></label>
+    <label class="opt"><input type="checkbox" class="grp" value="accepted"> Accepted <span class="count" id="c-accepted">0</span></label>
+    <label class="opt"><input type="checkbox" class="grp" value="tentative" checked> Tentative <span class="count" id="c-tentative">0</span></label>
+    <label class="opt"><input type="checkbox" class="grp" value="none" checked> No response <span class="count" id="c-none">0</span></label>
+    <label class="opt"><input type="checkbox" class="grp" value="declined"> Declined <span class="count" id="c-declined">0</span></label>
+  </div>
+
+  <div class="field"><span>Subject</span><input type="text" id="subject"></div>
+  <div class="field"><span>Message</span><textarea id="body"></textarea></div>
+
+  <div class="actions">
+    <button class="primary" id="btnEmail">Create email</button>
+    <button class="secondary" id="btnCopy">Copy addresses</button>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <details>
+    <summary id="pickedSummary">Selected: 0 people</summary>
+    <ul id="pickedList"></ul>
+  </details>
+
+<script>
+  const GROUP_LABELS = { accepted: "Accepted", tentative: "Tentative", none: "No response", declined: "Declined" };
+  let attendees = [];   // { name, email, group }
+  let meeting = { subject: "", start: null };
+  let isReadMode = false;
+  let subjectTouched = false, bodyTouched = false;
+
+  const $ = (id) => document.getElementById(id);
+
+  Office.onReady(async (info) => {
+    if (info.host !== Office.HostType.Outlook) { $("meetingTitle").textContent = "Open this from Outlook."; return; }
+    try { await load(); } catch (e) { showMsg("Couldn't read this meeting: " + (e.message || e)); }
+  });
+
+  // ---- Read the meeting (works in both organizer/edit and read views) ----
+  async function load() {
+    const item = Office.context.mailbox.item;
+    if (!item || item.itemType !== Office.MailboxEnums.ItemType.Appointment) {
+      $("meetingTitle").textContent = "Open a meeting to use this.";
+      return;
+    }
+    isReadMode = typeof item.subject === "string";
+    let required, optional, organizerEmail;
+
+    if (isReadMode) {
+      meeting.subject = item.subject;
+      meeting.start = item.start;
+      required = item.requiredAttendees || [];
+      optional = item.optionalAttendees || [];
+      organizerEmail = item.organizer && item.organizer.emailAddress;
+    } else {
+      meeting.subject = await getAsync(item.subject);
+      meeting.start = await getAsync(item.start);
+      required = await getAsync(item.requiredAttendees);
+      optional = await getAsync(item.optionalAttendees);
+      organizerEmail = Office.context.mailbox.userProfile.emailAddress; // you're the organizer in this view
+    }
+
+    const seen = new Set();
+    let unknown = 0;
+    [...required, ...optional].forEach((a) => {
+      const email = (a.emailAddress || "").trim();
+      if (!email || seen.has(email.toLowerCase())) return;
+      if (organizerEmail && email.toLowerCase() === organizerEmail.toLowerCase()) return;
+      if (a.appointmentResponse === "organizer") return;
+      seen.add(email.toLowerCase());
+      let group;
+      switch (a.appointmentResponse) {
+        case "accepted": group = "accepted"; break;
+        case "tentative": group = "tentative"; break;
+        case "declined": group = "declined"; break;
+        case "none": group = "none"; break;
+        default: group = "none"; unknown++;
+      }
+      attendees.push({ name: a.displayName || email, email, group });
+    });
+
+    $("meetingTitle").textContent = meeting.subject || "(no subject)";
+
+    // Outlook sometimes doesn't share responses with add-ins. Warn instead of silently emailing everyone.
+    const allNone = attendees.length > 0 && attendees.every((a) => a.group === "none");
+    if (unknown > 0 || allNone) {
+      $("warn").style.display = "block";
+      $("warn").textContent = allNone
+        ? "Everyone shows as \"No response\". Outlook may not be sharing responses here. Open the meeting from your calendar as the organizer, or try Outlook on the web."
+        : "Outlook didn't provide a response for " + unknown + " attendee(s). They're counted as \"No response\".";
+    }
+
+    ["accepted", "tentative", "none", "declined"].forEach((g) => {
+      $("c-" + g).textContent = attendees.filter((a) => a.group === g).length;
+    });
+    $("c-all").textContent = attendees.length;
+    refresh();
+  }
+
+  function getAsync(prop) {
+    return new Promise((resolve, reject) => {
+      if (!prop || typeof prop.getAsync !== "function") return resolve(prop);
+      prop.getAsync((r) => r.status === Office.AsyncResultStatus.Succeeded ? resolve(r.value) : reject(r.error));
+    });
+  }
+
+  // ---- Selection ----
+  function selectedGroups() {
+    return [...document.querySelectorAll(".grp")].filter((c) => c.checked).map((c) => c.value);
+  }
+  function picked() {
+    const g = selectedGroups();
+    return attendees.filter((a) => g.includes(a.group));
+  }
+
+  $("all").addEventListener("change", (e) => {
+    document.querySelectorAll(".grp").forEach((c) => (c.checked = e.target.checked));
+    refresh();
+  });
+  document.querySelectorAll(".grp").forEach((c) => c.addEventListener("change", refresh));
+  $("subject").addEventListener("input", () => (subjectTouched = true));
+  $("body").addEventListener("input", () => (bodyTouched = true));
+
+  function refresh() {
+    const boxes = [...document.querySelectorAll(".grp")];
+    $("all").checked = boxes.every((c) => c.checked);
+    $("all").indeterminate = !$("all").checked && boxes.some((c) => c.checked);
+
+    const list = picked();
+    $("pickedSummary").textContent = "Selected: " + list.length + (list.length === 1 ? " person" : " people");
+    $("pickedList").innerHTML = "";
+    list.forEach((a) => {
+      const li = document.createElement("li");
+      li.textContent = a.name + " ";
+      const t = document.createElement("span");
+      t.className = "tag";
+      t.textContent = "(" + GROUP_LABELS[a.group] + ")";
+      li.appendChild(t);
+      $("pickedList").appendChild(li);
+    });
+    $("btnEmail").disabled = $("btnCopy").disabled = list.length === 0;
+    fillTemplate();
+  }
+
+  // RSVP-reminder wording when only Tentative / No response are picked
+  function fillTemplate() {
+    const g = selectedGroups();
+    const reminder = g.length > 0 && g.every((x) => x === "tentative" || x === "none");
+    const when = meeting.start ? new Date(meeting.start).toLocaleString(undefined,
+      { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    if (!subjectTouched) {
+      $("subject").value = reminder ? "Reminder: please RSVP - " + meeting.subject : meeting.subject;
+    }
+    if (!bodyTouched) {
+      $("body").value = reminder
+        ? "Hi all,\n\nQuick reminder to accept or decline the invite for \"" + meeting.subject + "\"" + (when ? " on " + when : "") + ".\n\nThanks!"
+        : "Hi all,\n\nA note about \"" + meeting.subject + "\"" + (when ? " on " + when : "") + ":\n\n\n\nThanks!";
+    }
+  }
+
+  // ---- Actions ----
+  $("btnEmail").addEventListener("click", () => {
+    const list = picked();
+    const html = escapeHtml($("body").value).replace(/\n/g, "<br>");
+    try {
+      Office.context.mailbox.displayNewMessageForm({
+        toRecipients: list.map((a) => a.email),
+        subject: $("subject").value,
+        htmlBody: html
+      });
+      showMsg("Draft opened. Review it, then click Send.");
+    } catch (e) {
+      // Outlook only allows this from a meeting opened in read view.
+      copyAddresses(list, "Outlook won't open a new email from this view, so the addresses were copied instead. Start a new email and paste them into To.");
+    }
+  });
+
+  $("btnCopy").addEventListener("click", () => copyAddresses(picked(), null));
+
+  async function copyAddresses(list, note) {
+    const text = list.map((a) => a.email).join("; ");
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      ta.remove();
+    }
+    showMsg(ok ? (note || "Copied " + list.length + " address(es). Paste them into the To line of a new email.")
+               : "Couldn't copy automatically. Open \"Selected\" below to see the list.");
+    if (!ok) $("pickedList").parentElement.open = true;
+  }
+
+  function showMsg(t) { $("msg").textContent = t; }
+  function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+</script>
+</body>
+</html>
