@@ -1,0 +1,118 @@
+<!--  RSVP Helper - Outlook add-in manifest (hosted at https://013msi.github.io/outlook-rsvp-helper/)  -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="MailApp">
+<Id>f5290bb3-c87c-40fa-87b4-25c2c22fdf52</Id>
+<Version>1.0.0.0</Version>
+<ProviderName>RSVP Helper</ProviderName>
+<DefaultLocale>en-US</DefaultLocale>
+<DisplayName DefaultValue="RSVP Helper"/>
+<Description DefaultValue="Email meeting attendees by response: accepted, tentative, no response or declined."/>
+<IconUrl DefaultValue="https://013msi.github.io/outlook-rsvp-helper/icon-64.png"/>
+<HighResolutionIconUrl DefaultValue="https://013msi.github.io/outlook-rsvp-helper/icon-128.png"/>
+<SupportUrl DefaultValue="https://013msi.github.io/outlook-rsvp-helper/taskpane.html"/>
+<AppDomains>
+<AppDomain>https://013msi.github.io</AppDomain>
+</AppDomains>
+<Hosts>
+<Host Name="Mailbox"/>
+</Hosts>
+<Requirements>
+<Sets>
+<Set Name="Mailbox" MinVersion="1.1"/>
+</Sets>
+</Requirements>
+<FormSettings>
+<Form xsi:type="ItemRead">
+<DesktopSettings>
+<SourceLocation DefaultValue="https://013msi.github.io/outlook-rsvp-helper/taskpane.html"/>
+<RequestedHeight>250</RequestedHeight>
+</DesktopSettings>
+</Form>
+<Form xsi:type="ItemEdit">
+<DesktopSettings>
+<SourceLocation DefaultValue="https://013msi.github.io/outlook-rsvp-helper/taskpane.html"/>
+</DesktopSettings>
+</Form>
+</FormSettings>
+<Permissions>ReadItem</Permissions>
+<Rule xsi:type="RuleCollection" Mode="Or">
+<Rule xsi:type="ItemIs" ItemType="Appointment" FormType="Edit"/>
+<Rule xsi:type="ItemIs" ItemType="Appointment" FormType="Read"/>
+</Rule>
+<DisableEntityHighlighting>false</DisableEntityHighlighting>
+<VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+<Requirements>
+<bt:Sets DefaultMinVersion="1.3">
+<bt:Set Name="Mailbox"/>
+</bt:Sets>
+</Requirements>
+<Hosts>
+<Host xsi:type="MailHost">
+<DesktopFormFactor>
+<!--  Button on meetings you organize  -->
+<ExtensionPoint xsi:type="AppointmentOrganizerCommandSurface">
+<OfficeTab id="TabDefault">
+<Group id="rsvpGroupOrganizer">
+<Label resid="GroupLabel"/>
+<Control xsi:type="Button" id="rsvpButtonOrganizer">
+<Label resid="ButtonLabel"/>
+<Supertip>
+<Title resid="ButtonLabel"/>
+<Description resid="ButtonTip"/>
+</Supertip>
+<Icon>
+<bt:Image size="16" resid="Icon16"/>
+<bt:Image size="32" resid="Icon32"/>
+<bt:Image size="80" resid="Icon80"/>
+</Icon>
+<Action xsi:type="ShowTaskpane">
+<SourceLocation resid="TaskpaneUrl"/>
+</Action>
+</Control>
+</Group>
+</OfficeTab>
+</ExtensionPoint>
+<!--  Button on meetings opened in read view  -->
+<ExtensionPoint xsi:type="AppointmentAttendeeCommandSurface">
+<OfficeTab id="TabDefault">
+<Group id="rsvpGroupAttendee">
+<Label resid="GroupLabel"/>
+<Control xsi:type="Button" id="rsvpButtonAttendee">
+<Label resid="ButtonLabel"/>
+<Supertip>
+<Title resid="ButtonLabel"/>
+<Description resid="ButtonTip"/>
+</Supertip>
+<Icon>
+<bt:Image size="16" resid="Icon16"/>
+<bt:Image size="32" resid="Icon32"/>
+<bt:Image size="80" resid="Icon80"/>
+</Icon>
+<Action xsi:type="ShowTaskpane">
+<SourceLocation resid="TaskpaneUrl"/>
+</Action>
+</Control>
+</Group>
+</OfficeTab>
+</ExtensionPoint>
+</DesktopFormFactor>
+</Host>
+</Hosts>
+<Resources>
+<bt:Images>
+<bt:Image id="Icon16" DefaultValue="https://013msi.github.io/outlook-rsvp-helper/icon-16.png"/>
+<bt:Image id="Icon32" DefaultValue="https://013msi.github.io/outlook-rsvp-helper/icon-32.png"/>
+<bt:Image id="Icon80" DefaultValue="https://013msi.github.io/outlook-rsvp-helper/icon-80.png"/>
+</bt:Images>
+<bt:Urls>
+<bt:Url id="TaskpaneUrl" DefaultValue="https://013msi.github.io/outlook-rsvp-helper/taskpane.html"/>
+</bt:Urls>
+<bt:ShortStrings>
+<bt:String id="GroupLabel" DefaultValue="RSVP Helper"/>
+<bt:String id="ButtonLabel" DefaultValue="Email by RSVP"/>
+</bt:ShortStrings>
+<bt:LongStrings>
+<bt:String id="ButtonTip" DefaultValue="Email attendees who accepted, are tentative, haven't responded or declined."/>
+</bt:LongStrings>
+</Resources>
+</VersionOverrides>
+</OfficeApp>
