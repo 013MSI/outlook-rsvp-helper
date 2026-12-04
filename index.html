@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSVP Helper for Outlook · Email or copy guests by RSVP</title>
+<meta name="description" content="A free Outlook add-in that sorts your meeting's guests by response, so you can email the ones who haven't answered or copy the list for your agenda.">
+<meta property="og:title" content="RSVP Helper for Outlook">
+<meta property="og:description" content="Stop chasing RSVPs one name at a time. Free and open source.">
+<meta property="og:image" content="https://013msi.github.io/outlook-rsvp-helper/screenshot.png">
+<link rel="icon" href="icon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Ink ramp, light */
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --raised: #eceff4;
+    --line: rgba(17, 24, 39, 0.08);
+    --text: #111827;
+    --text-2: #4b5565;
+    --muted: #6b7487;
+    /* Accent: Outlook blue */
+    --accent: #0f6cbd;
+    --accent-hover: #0c5aa0;
+    --accent-ink: #0b5394;
+    --accent-soft: #e6f0fa;
+    /* RSVP stamps */
+    --yes: #16a34a;   --yes-bg: #e8f6ee;
+    --maybe: #b45309; --maybe-bg: #fbf0e2;
+    --none: #6b7487;  --none-bg: #eceff4;
+    --no: #dc2626;    --no-bg: #fcebeb;
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+    --ui: "Figtree", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: var(--ui); font-size: 16px; line-height: 1.5; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent-ink); text-underline-offset: 3px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Nav ---------- */
+  nav { height: 64px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 18px; color: var(--text); text-decoration: none; }
+  .logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+  .nav-links { display: flex; align-items: center; gap: 24px; font-size: 15px; }
+  .nav-links a { color: var(--text-2); text-decoration: none; transition: color 150ms var(--ease); }
+  .nav-links a:hover { color: var(--text); }
+  .nav-links a.btn-primary, .nav-links a.btn-primary:hover { color: #fff; }
+
+  /* ---------- Buttons ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 20px; border-radius: 10px; font: 500 16px/1 var(--ui); text-decoration: none; transition: background-color 150ms var(--ease), transform 150ms var(--ease); }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgba(0,0,0,0.05); }
+  .btn-secondary:hover { background: var(--raised); }
+  .btn-sm { height: 36px; padding: 0 16px; font-size: 15px; }
+
+  /* ---------- Hero ---------- */
+  .hero { min-height: min(calc(100vh - 64px), 820px); display: grid; grid-template-columns: 1fr 1.05fr; gap: 64px; align-items: center; padding: 32px 0 64px; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: 64px; line-height: 1.04; letter-spacing: -0.03em; margin: 0 0 20px; }
+  h1 .hl { color: var(--accent); }
+  .lead { font-size: 19px; line-height: 30px; color: var(--text-2); margin: 0 0 32px; max-width: 34rem; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .meta { margin-top: 20px; font-size: 14px; color: var(--muted); }
+
+  /* RSVP stamp: the signature */
+  .stamp { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; font: 600 12px/1 var(--ui); }
+  .stamp svg { width: 12px; height: 12px; }
+  .s-yes { background: var(--yes-bg); color: var(--yes); }
+  .s-maybe { background: var(--maybe-bg); color: var(--maybe); }
+  .s-none { background: var(--none-bg); color: var(--none); }
+  .s-no { background: var(--no-bg); color: var(--no); }
+
+  /* ---------- Hero preview (the moment) ---------- */
+  .stage { position: relative; padding-bottom: 148px; }
+  .invite { background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,0.06); overflow: hidden; }
+  .invite-head { padding: 20px 24px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: flex-start; }
+  .date-tile { width: 48px; flex: none; border-radius: 10px; overflow: hidden; text-align: center; box-shadow: inset 0 0 0 1px var(--line); }
+  .date-tile .m { background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; }
+  .date-tile .d { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 30px; }
+  .invite-title { font-weight: 600; font-size: 16px; margin: 2px 0 2px; }
+  .invite-when { font-size: 14px; color: var(--muted); }
+  .groups { padding: 8px 12px 12px; }
+  .group { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 12px; height: 52px; padding: 0 12px; border-radius: 10px; }
+  .group + .group { margin-top: 2px; }
+  .group-name { font-size: 15px; }
+  .group-count { color: var(--muted); font-size: 14px; margin-left: 6px; }
+  .faces { display: flex; }
+  .face { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--raised); box-shadow: 0 0 0 2px var(--card); }
+  .face + .face { margin-left: -6px; }
+  .group.picked { background: var(--accent-soft); }
+  .group.picked .face { box-shadow: 0 0 0 2px var(--accent-soft); }
+  .check { width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px #a3acbc; display: grid; place-items: center; }
+  .picked .check { background: var(--accent); box-shadow: none; }
+
+  .draft { position: absolute; right: -20px; bottom: 0; width: 74%; background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 16px 40px rgba(17,24,39,0.12); transform: rotate(-2deg); overflow: hidden; }
+  .draft-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--raised); font-size: 13px; color: var(--text-2); }
+  .draft-send { background: var(--accent); color: #fff; font-size: 13px; font-weight: 500; padding: 4px 12px; border-radius: 6px; }
+  .draft-row { display: flex; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .draft-row .k { color: var(--muted); width: 56px; flex: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { background: var(--accent-soft); color: var(--accent-ink); border-radius: 6px; padding: 0 8px; line-height: 22px; font-size: 13px; }
+  .draft-body { padding: 12px 16px 16px; font-size: 14px; color: var(--text-2); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stage .invite, .stage .draft { animation: rise 500ms var(--ease) both; }
+    .stage .draft { animation-delay: 180ms; }
+    @keyframes rise { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
+  }
+
+  /* ---------- Sections ---------- */
+  section { padding: 96px 0; }
+  .eyebrow { font-size: 15px; color: var(--accent-ink); font-weight: 500; margin: 0 0 8px; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 16px; }
+  .section-lead { font-size: 18px; line-height: 28px; color: var(--text-2); max-width: 36rem; margin: 0 0 48px; }
+
+  .features { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: auto auto; gap: 20px; }
+  .feature { background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0,0,0,0.04); }
+  .feature h3 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  .feature p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 24px; }
+  .feature.wide { grid-row: span 2; display: flex; flex-direction: column; }
+  .stamp-row { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  .stamp-pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 6px; border-radius: 8px; background: var(--bg); font-size: 14px; color: var(--text-2); }
+
+  .paste { margin-top: 24px; flex: 1; background: var(--bg); border-radius: 10px; padding: 16px 20px; font-size: 14px; line-height: 22px; }
+  .paste-tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+  .paste-tab { font-size: 13px; padding: 0 10px; line-height: 26px; border-radius: 6px; color: var(--muted); }
+  .paste-tab.on { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .paste h4 { font-size: 14px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .paste h4 + div { color: var(--text-2); }
+  .paste .blk + .blk { margin-top: 12px; }
+  .paste .mail { color: var(--muted); }
+
+  /* ---------- Install ---------- */
+  .install { display: grid; grid-template-columns: 1fr 1.3fr; gap: 64px; align-items: start; }
+  ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; gap: 16px; padding: 20px 0; border-top: 1px solid var(--line); font-size: 16px; }
+  ol.steps li:last-child { border-bottom: 1px solid var(--line); }
+  ol.steps li::before { content: counter(s); width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+  ol.steps strong { font-weight: 600; }
+  code { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 0.9em; background: var(--raised); padding: 1px 6px; border-radius: 4px; }
+  .note { margin-top: 24px; font-size: 15px; color: var(--text-2); background: var(--card); border-radius: 12px; padding: 16px 20px; box-shadow: 0 0 0 1px var(--line); }
+
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .facts h3 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+  .facts p { margin: 0; font-size: 15px; color: var(--text-2); line-height: 24px; }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; font-size: 14px; color: var(--muted); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--text-2); }
+
+  /* ---------- Small screens ---------- */
+  @media (max-width: 900px) {
+    .wrap { padding: 0 20px; }
+    .nav-links .hide-sm { display: none; }
+    .hero { grid-template-columns: 1fr; min-height: 0; max-height: none; gap: 48px; padding: 48px 0 64px; }
+    h1 { font-size: 40px; }
+    .lead { font-size: 18px; line-height: 28px; }
+    .stage { padding-bottom: 0; }
+    .draft { position: relative; right: auto; width: 94%; margin: -12px 0 0 auto; }
+    .group:nth-child(4) { display: none; }
+    section { padding: 64px 0; }
+    h2 { font-size: 32px; }
+    .features, .install, .facts { grid-template-columns: 1fr; }
+    .feature.wide { grid-row: auto; }
+    .install { gap: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="wrap">
+  <nav>
+    <a class="logo" href="#">
+      <span class="logo-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
+      RSVP Helper
+    </a>
+    <div class="nav-links">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#install">Install</a>
+      <a class="hide-sm" href="https://github.com/013msi/outlook-rsvp-helper">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="manifest.xml" download>Download</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1>Stop chasing RSVPs <span class="hl">one name at a time</span></h1>
+      <p class="lead">RSVP Helper sorts your meeting's guests by response in Outlook. Email the ones who haven't answered, or copy the list for your agenda, in one click.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="manifest.xml" download>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+          Download add-in
+        </a>
+        <a class="btn btn-secondary" href="#install">How to install</a>
+      </div>
+      <p class="meta">Free and open source · New Outlook and Outlook on the web</p>
+    </div>
+
+    <div class="stage" aria-label="Preview: a meeting's guests sorted by response, with a reminder drafted to the ones who haven't answered">
+      <div class="invite">
+        <div class="invite-head">
+          <div class="date-tile"><div class="m">JAN</div><div class="d num">15</div></div>
+          <div>
+            <div class="invite-title">Q1 planning review</div>
+            <div class="invite-when num">Thursday 10:00–11:00 AM · Room 4B</div>
+          </div>
+        </div>
+        <div class="groups">
+          <div class="group">
+            <span class="stamp s-yes"><svg><use href="#i-check"/></svg></span>
+            <span class="group-name">Accepted <span class="group-count num">9</span></span>
+            <span class="faces"><span class="face">AF</span><span class="face">JL</span><span class="face">MR</span></span>
+          </div>
+          <div class="group picked">
+            <span class="stamp s-maybe">?</span>
+            <span class="group-name">Tentative <span class="group-count num">2</span></span>
+            <span class="check"><svg width="12" height="12" style="color:#fff"><use href="#i-check"/></svg></span>
+          </div>
+          <div class="group picked">
+            <span class="stamp s-none"><svg><use href="#i-minus"/></svg></span>
+            <span class="group-name">No response <span class="group-count num">4</span></span>
+            <span class="check"><svg width="12" height="12" style="color:#fff"><use href="#i-check"/></svg></span>
+          </div>
+          <div class="group">
+            <span class="stamp s-no"><svg><use href="#i-x"/></svg></span>
+            <span class="group-name">Declined <span class="group-count num">1</span></span>
+            <span class="faces"><span class="face">TO</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="draft" aria-hidden="true">
+        <div class="draft-bar"><span>New message</span><span class="draft-send">Send</span></div>
+        <div class="draft-row"><span class="k">To</span>
+          <span class="chips"><span class="chip">Min-Jun Park</span><span class="chip">Priya Shah</span><span class="chip">Leo Cruz</span><span class="chip">+2 more</span></span>
+        </div>
+        <div class="draft-row"><span class="k">Subject</span><span>Reminder: please RSVP · Q1 planning review</span></div>
+        <div class="draft-body">Hi all, quick reminder to accept or decline Thursday's invite. Thanks</div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<section id="features" style="background: var(--card); box-shadow: 0 -1px 0 var(--line), 0 1px 0 var(--line);">
+  <div class="wrap">
+    <p class="eyebrow">What it does</p>
+    <h2>Everyone sorted, nobody copied by hand</h2>
+    <p class="section-lead">Open a meeting you organized, pick who you need, and RSVP Helper does the busywork.</p>
+
+    <div class="features">
+      <div class="feature wide">
+        <h3>Copy the guest list for your agenda</h3>
+        <p>Emails, full names, or both, grouped under each response. Paste it straight into a doc, a sheet or meeting notes.</p>
+        <div class="paste" aria-hidden="true">
+          <div class="paste-tabs"><span class="paste-tab">Emails</span><span class="paste-tab">Names</span><span class="paste-tab on">Names + emails</span></div>
+          <div class="blk">
+            <h4><span class="stamp s-yes"><svg><use href="#i-check"/></svg></span>Accepted <span class="num" style="color:var(--muted);font-weight:400">3</span></h4>
+            <div>Andrew Foster <span class="mail">&lt;andrew.foster@email.com&gt;</span><br>Jessica Lee <span class="mail">&lt;jessica.lee@email.com&gt;</span><br>Michael Reyes <span class="mail">&lt;michael.reyes@email.com&gt;</span></div>
+          </div>
+          <div class="blk">
+            <h4><span class="stamp s-maybe">?</span>Tentative <span class="num" style="color:var(--muted);font-weight:400">1</span></h4>
+            <div>Priya Shah <span class="mail">&lt;priya.shah@email.com&gt;</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature">
+        <h3>Email any mix of responses</h3>
+        <p>Tick the groups you want and a draft opens already addressed to exactly those people.</p>
+        <div class="stamp-row">
+          <span class="stamp-pill"><span class="stamp s-yes"><svg><use href="#i-check"/></svg></span>Accepted</span>
+          <span class="stamp-pill"><span class="stamp s-maybe">?</span>Tentative</span>
+          <span class="stamp-pill"><span class="stamp s-none"><svg><use href="#i-minus"/></svg></span>No response</span>
+          <span class="stamp-pill"><span class="stamp s-no"><svg><use href="#i-x"/></svg></span>Declined</span>
+        </div>
+      </div>
+
+      <div class="feature">
+        <h3>Nothing sends without you</h3>
+        <p>You always review the draft first. The add-in runs inside Outlook, and your meeting details never leave it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap install">
+    <div>
+      <p class="eyebrow">Install</p>
+      <h2>Up and running before your next meeting</h2>
+      <p class="section-lead" style="margin-bottom:0">Works with a Microsoft 365 work or school account. Install once and it shows up in new Outlook and Outlook on the web.</p>
+    </div>
+    <div>
+      <ol class="steps">
+        <li><span><a href="manifest.xml" download>Download manifest.xml</a></span></li>
+        <li><span>Go to <a href="https://aka.ms/olksideload" target="_blank" rel="noopener">aka.ms/olksideload</a>, signed in with your work account</span></li>
+        <li><span>Choose <strong>My add-ins → Custom Addins → Add from file</strong> and pick <code>manifest.xml</code></span></li>
+        <li><span>Restart Outlook, open a meeting you organized, then click <strong>Apps → RSVP Helper</strong></span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="facts">
+      <div>
+        <h3>Meetings you organized</h3>
+        <p>Outlook only tracks responses on the organizer's copy, so that's where RSVP Helper works.</p>
+      </div>
+      <div>
+        <h3>Open source</h3>
+        <p>Every line is on <a href="https://github.com/013msi/outlook-rsvp-helper">GitHub</a> under the MIT license. Ideas and fixes are welcome.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>RSVP Helper · MIT License · Not affiliated with Microsoft</span>
+    <span><a href="https://github.com/013msi/outlook-rsvp-helper">GitHub</a> · <a href="https://github.com/013msi/outlook-rsvp-helper/issues">Report an issue</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
